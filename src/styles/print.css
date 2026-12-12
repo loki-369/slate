@@ -1,0 +1,82 @@
+/* Print only the call sheet document — never the editor UI. */
+@page {
+  size: A4;
+  margin: 14mm 14mm 16mm;
+  /* Page numbers where supported (Chrome/Edge); other browsers simply omit them. */
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 8pt;
+    color: #6f6a60;
+  }
+}
+
+@media print {
+  :root {
+    --sheet: #fff;
+    --ink-3: #6f6a60;
+  }
+
+  body { background: #fff; font-size: 10pt; }
+
+  .app-header,
+  .editor-column,
+  .preview-pane__label,
+  .dialog,
+  .event__next { display: none !important; }
+
+  /* In editor mode the document lives in the (screen-hidden) preview pane. */
+  .editor-layout,
+  .document-layout { display: block; max-width: none; margin: 0; padding: 0; }
+
+  .preview-pane {
+    display: block !important;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .doc,
+  .preview-pane .doc,
+  .document-layout .doc {
+    border: none;
+    padding: 0;
+    font-size: 10pt;
+  }
+
+  .doc__date { font-size: 18pt; }
+  .doc__call-time { font-size: 17pt; }
+  .doc__facts { grid-template-columns: auto minmax(0, 1fr); }
+  .doc__fact--call { padding-right: 32px; }
+  .doc__fact--location { padding-left: 20px; border-left: 1px solid var(--rule); border-top: none; }
+
+  /* Desktop-style row layout regardless of the printing device's screen size. */
+  .event {
+    grid-template-columns: 22mm 14mm minmax(0, 1fr);
+    grid-template-areas: none;
+    padding: 3.5pt 0;
+  }
+  .event__time, .event__kind, .event__body { grid-area: auto; }
+  /* One line per event on paper: "Scene 12 — Ferry deck at dusk". */
+  .event__title, .event__detail { display: inline; }
+  .event__detail::before { content: ' — '; color: var(--ink-3); }
+  .event--next { margin: 0; padding-left: 0; padding-right: 0; background: none; box-shadow: none; }
+
+  .doc-table td { font-size: 10pt; padding: 3.5pt 10pt 3.5pt 0; }
+  .doc-table th { padding-top: 4pt; }
+  .doc-table th:first-child, .doc-table td:first-child { width: 24mm; }
+
+  /* Keep things together across page breaks. */
+  .doc__header,
+  .event,
+  .doc-table tr { break-inside: avoid; }
+  .doc__heading { break-after: avoid; }
+  .doc-table thead { display: table-header-group; }
+
+  .doc__section { margin-top: 14pt; }
+  .doc__footer { flex-direction: row; margin-top: 14pt; break-inside: avoid; }
+
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
