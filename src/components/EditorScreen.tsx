@@ -1,22 +1,49 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCallSheet } from '../hooks/useCallSheet';
+import type { ContinuityStatus, ContinuityTarget, FocusRequest } from '../types/continuity';
+import { formatRevisionCode } from '../utils/revisions';
 import { formatDate } from '../utils/time';
 import { AppHeader } from './AppHeader';
 import { CallSheetDocument } from './CallSheetDocument';
 import { CastManager } from './CastManager';
+import { ChangeIntelligenceSection } from './ChangeIntelligenceSection';
+import { ContinuityGuardSection } from './ContinuityGuardSection';
 import { SceneManager } from './SceneManager';
 import { ShareDialog } from './ShareDialog';
 import { ShootDetailsForm } from './ShootDetailsForm';
 
 type Mode = 'edit' | 'preview';
 
+const STATUS_LABEL: Record<ContinuityStatus, string> = {
+  ready: 'Ready',
+  needs_review: 'Needs review',
+  attention_required: 'Attention required',
+};
+
 export function EditorScreen() {
-  const { sheet, status, loadStatus, updateShoot, saveScene, deleteScene, saveCast, deleteCast } =
-    useCallSheet();
+  const {
+    sheet,
+    status,
+    loadStatus,
+    revisionLoadStatus,
+    revisions,
+    latestRevision,
+    pendingSummary,
+    continuityReport,
+    updateShoot,
+    commitShootEdits,
+    commitRevision,
+    saveScene,
+    deleteScene,
+    saveCast,
+    deleteCast,
+  } = useCallSheet();
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
   const showRecovery = (loadStatus === 'recovered' || loadStatus === 'unreadable') && !recoveryDismissed;
   const [mode, setMode] = useState<Mode>('edit');
   const [shareOpen, setShareOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const focusCounter = useRef(0);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -28,6 +55,17 @@ export function EditorScreen() {
   useEffect(() => {
     document.title = `${title} — Slate`;
   }, [title]);
+
+  const handleOpenShare = () => {
+    commitRevision();
+    setShareOpen(true);
+  };
+
+  const handleNavigateIssue = (target: ContinuityTarget) => {
+    setMode('edit');
+    focusCounter.current += 1;
+    setFocusRequest({ id: focusCounter.current, target });
+  };
 
   return (
     <>
@@ -48,7 +86,7 @@ export function EditorScreen() {
         >
           Print
         </button>
-        <button type="button" className="btn btn--primary" onClick={() => setShareOpen(true)}>
+        <button type="button" className="btn btn--primary" onClick={handleOpenShare}>
           Share
         </button>
       </AppHeader>
@@ -62,6 +100,8 @@ export function EditorScreen() {
               <p className="editor-intro__meta">
                 {dateLabel || 'No date yet'} · {sheet.scenes.length}{' '}
                 {sheet.scenes.length === 1 ? 'scene' : 'scenes'} · {sheet.cast.length} cast
+                {latestRevision ? ` · ${formatRevisionCode(latestRevision.revisionNumber)}` : ''} ·{' '}
+                {STATUS_LABEL[continuityReport.status]}
               </p>
             </div>
             {showRecovery && (
@@ -77,14 +117,40 @@ export function EditorScreen() {
                 </button>
               </div>
             )}
-            <ShootDetailsForm shoot={sheet.shoot} onChange={updateShoot} />
-            <SceneManager scenes={sheet.scenes} onSave={saveScene} onDelete={deleteScene} />
-            <CastManager cast={sheet.cast} onSave={saveCast} onDelete={deleteCast} />
+            <ShootDetailsForm
+              shoot={sheet.shoot}
+              onChange={updateShoot}
+              onCommit={commitShootEdits}
+              focusRequest={focusRequest}
+            />
+            <SceneManager
+              scenes={sheet.scenes}
+              onSave={saveScene}
+              onDelete={deleteScene}
+              focusRequest={focusRequest}
+            />
+            <CastManager
+              cast={sheet.cast}
+              onSave={saveCast}
+              onDelete={deleteCast}
+              focusRequest={focusRequest}
+            />
+            <ContinuityGuardSection
+              report={continuityReport}
+              onNavigate={handleNavigateIssue}
+            />
+            <ChangeIntelligenceSection
+              revisions={revisions}
+              latestRevision={latestRevision}
+              pendingSummary={pendingSummary}
+              revisionLoadStatus={revisionLoadStatus}
+              onCommitPending={() => commitRevision()}
+            />
             <div className="editor-footer">
               <button type="button" className="btn btn--secondary" onClick={() => setMode('preview')}>
                 Preview call sheet
               </button>
-              <button type="button" className="btn btn--primary" onClick={() => setShareOpen(true)}>
+              <button type="button" className="btn btn--primary" onClick={handleOpenShare}>
                 Share call sheet
               </button>
             </div>
@@ -109,7 +175,14 @@ export function EditorScreen() {
         </main>
       )}
 
-      <ShareDialog open={shareOpen} sheet={sheet} onClose={() => setShareOpen(false)} />
+      <ShareDialog
+        open={shareOpen}
+        sheet={sheet}
+        continuityReport={continuityReport}
+        latestRevision={latestRevision}
+        onClose={() => setShareOpen(false)}
+        onReviewIssue={handleNavigateIssue}
+      />
     </>
   );
 }
