@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { CastInput, CastMember } from '../types/callsheet';
+import type { FocusRequest } from '../types/continuity';
 import { useReturnFocus } from '../hooks/useReturnFocus';
 import { createId } from '../utils/id';
 import { sortCast } from '../utils/schedule';
@@ -13,16 +14,47 @@ interface CastManagerProps {
   cast: CastMember[];
   onSave: (member: CastMember) => void;
   onDelete: (id: string) => void;
+  focusRequest?: FocusRequest | null;
 }
 
 type Editing = null | 'new' | string;
 
-export function CastManager({ cast, onSave, onDelete }: CastManagerProps) {
+export function CastManager({ cast, onSave, onDelete, focusRequest }: CastManagerProps) {
   const [editing, setEditing] = useState<Editing>(null);
   const [lastSavedId, setLastSavedId] = useState<string | null>(null);
+  const [pendingFocusField, setPendingFocusField] = useState<string | null>(null);
   const sorted = useMemo(() => sortCast(cast), [cast]);
 
   const { sectionRef, returnFocusTo } = useReturnFocus<HTMLElement>();
+  const handledFocusId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.target.section !== 'cast') return;
+    if (handledFocusId.current === focusRequest.id) return;
+    handledFocusId.current = focusRequest.id;
+
+    const { castId, field } = focusRequest.target;
+    if (castId && cast.some((m) => m.id === castId)) {
+      setEditing(castId);
+      setPendingFocusField(field ?? 'callTime');
+    } else {
+      setEditing('new');
+      setPendingFocusField(field ?? 'callTime');
+    }
+  }, [focusRequest, cast]);
+
+  useEffect(() => {
+    if (!pendingFocusField || editing === null) return;
+    const root = sectionRef.current;
+    const targetInput =
+      root?.querySelector<HTMLElement>(`.inline-form [name="${pendingFocusField}"]`) ??
+      root?.querySelector<HTMLElement>('.inline-form input');
+    if (targetInput) {
+      targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetInput.focus({ preventScroll: true });
+    }
+    setPendingFocusField(null);
+  }, [pendingFocusField, editing, sectionRef]);
 
   const handleSubmit = (member: CastMember) => {
     onSave(member);
