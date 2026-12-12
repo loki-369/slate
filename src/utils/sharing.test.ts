@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { CallSheet } from '../types/callsheet';
-import { buildShareUrl, decodeCallSheet, encodeCallSheet, readShareToken } from './sharing';
+import type { ShareRevisionMeta } from '../types/revision';
+import {
+  buildShareUrl,
+  decodeCallSheet,
+  decodeShareSnapshot,
+  encodeCallSheet,
+  readShareToken,
+} from './sharing';
 
 const sheet: CallSheet = {
   shoot: {
@@ -55,5 +62,27 @@ describe('share links', () => {
     expect(readShareToken('')).toBeNull();
     expect(readShareToken('#preview')).toBeNull();
     expect(readShareToken('#sheet=')).toBe('');
+  });
+
+  it('round-trips optional revision metadata while preserving legacy links without rev', () => {
+    const legacyToken = encodeCallSheet(sheet);
+    expect(decodeShareSnapshot(legacyToken)).toEqual({ sheet, revision: null });
+
+    const rev: ShareRevisionMeta = {
+      revisionNumber: 3,
+      updatedAt: '2027-03-14T05:30:00.000Z',
+      totalChanges: 2,
+      scenesAffected: 1,
+      castAffected: 1,
+      highlights: ['Scene 01A was moved from 06:30 AM to 07:00 AM.'],
+    };
+    const url = buildShareUrl(sheet, 'https://slate.example/app/', rev);
+    const token = readShareToken(url.slice(url.indexOf('#'))) ?? '';
+    expect(decodeShareSnapshot(token)).toEqual({ sheet, revision: rev });
+    expect(decodeCallSheet(token)).toEqual(sheet);
+  });
+
+  it('rejects malformed revision metadata safely', () => {
+    expect(decodeShareSnapshot(toToken({ v: 1, sheet, rev: { revisionNumber: 'bad' } }))).toBeNull();
   });
 });
