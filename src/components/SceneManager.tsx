@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { Scene, SceneInput } from '../types/callsheet';
+import type { FocusRequest } from '../types/continuity';
 import { useReturnFocus } from '../hooks/useReturnFocus';
 import { createId } from '../utils/id';
 import { sortScenes } from '../utils/schedule';
@@ -13,17 +14,48 @@ interface SceneManagerProps {
   scenes: Scene[];
   onSave: (scene: Scene) => void;
   onDelete: (id: string) => void;
+  focusRequest?: FocusRequest | null;
 }
 
 /** null = no form open, 'new' = adding, otherwise the id being edited. */
 type Editing = null | 'new' | string;
 
-export function SceneManager({ scenes, onSave, onDelete }: SceneManagerProps) {
+export function SceneManager({ scenes, onSave, onDelete, focusRequest }: SceneManagerProps) {
   const [editing, setEditing] = useState<Editing>(null);
   const [lastSavedId, setLastSavedId] = useState<string | null>(null);
+  const [pendingFocusField, setPendingFocusField] = useState<string | null>(null);
   const sorted = useMemo(() => sortScenes(scenes), [scenes]);
 
   const { sectionRef, returnFocusTo } = useReturnFocus<HTMLElement>();
+  const handledFocusId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.target.section !== 'scene') return;
+    if (handledFocusId.current === focusRequest.id) return;
+    handledFocusId.current = focusRequest.id;
+
+    const { sceneId, field } = focusRequest.target;
+    if (sceneId && scenes.some((s) => s.id === sceneId)) {
+      setEditing(sceneId);
+      setPendingFocusField(field ?? 'time');
+    } else {
+      setEditing('new');
+      setPendingFocusField(field ?? 'time');
+    }
+  }, [focusRequest, scenes]);
+
+  useEffect(() => {
+    if (!pendingFocusField || editing === null) return;
+    const root = sectionRef.current;
+    const targetInput =
+      root?.querySelector<HTMLElement>(`.inline-form [name="${pendingFocusField}"]`) ??
+      root?.querySelector<HTMLElement>('.inline-form input');
+    if (targetInput) {
+      targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetInput.focus({ preventScroll: true });
+    }
+    setPendingFocusField(null);
+  }, [pendingFocusField, editing, sectionRef]);
 
   const handleSubmit = (scene: Scene) => {
     onSave(scene);
