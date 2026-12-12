@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ShootDetails } from '../types/callsheet';
+import type { FocusRequest } from '../types/continuity';
 import { LIMITS, validateShoot } from '../utils/validation';
 import { Field } from './Field';
 import { SectionHeading } from './SectionHeading';
@@ -7,19 +8,47 @@ import { SectionHeading } from './SectionHeading';
 interface ShootDetailsFormProps {
   shoot: ShootDetails;
   onChange: (patch: Partial<ShootDetails>) => void;
+  onCommit?: () => void;
+  focusRequest?: FocusRequest | null;
 }
 
 type Touched = Partial<Record<keyof ShootDetails, boolean>>;
 
+const FIELD_INPUT_ID: Record<keyof ShootDetails, string> = {
+  production: 'production',
+  date: 'shoot-date',
+  generalCallTime: 'general-call',
+  location: 'location',
+};
+
 /** Edits apply immediately (and auto-save); errors appear once a field is left. */
-export function ShootDetailsForm({ shoot, onChange }: ShootDetailsFormProps) {
+export function ShootDetailsForm({
+  shoot,
+  onChange,
+  onCommit,
+  focusRequest,
+}: ShootDetailsFormProps) {
   const [touched, setTouched] = useState<Touched>({});
+  const sectionRef = useRef<HTMLElement>(null);
   const errors = validateShoot(shoot);
   const errorFor = (key: keyof ShootDetails) => (touched[key] ? errors[key] : undefined);
-  const touch = (key: keyof ShootDetails) => () => setTouched((t) => ({ ...t, [key]: true }));
+  const handleBlur = (key?: keyof ShootDetails) => () => {
+    if (key) setTouched((t) => ({ ...t, [key]: true }));
+    onCommit?.();
+  };
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.target.section !== 'shoot') return;
+    const inputId = FIELD_INPUT_ID[focusRequest.target.field];
+    const el = sectionRef.current?.querySelector<HTMLInputElement>(`#${inputId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus({ preventScroll: true });
+    }
+  }, [focusRequest]);
 
   return (
-    <section className="editor-section" aria-labelledby="shoot-heading">
+    <section ref={sectionRef} className="editor-section" aria-labelledby="shoot-heading">
       <SectionHeading
         index="01"
         id="shoot-heading"
@@ -38,6 +67,7 @@ export function ShootDetailsForm({ shoot, onChange }: ShootDetailsFormProps) {
             placeholder="e.g. The Night Ferry"
             autoComplete="off"
             onChange={(e) => onChange({ production: e.target.value })}
+            onBlur={handleBlur()}
           />
         </Field>
 
@@ -51,7 +81,7 @@ export function ShootDetailsForm({ shoot, onChange }: ShootDetailsFormProps) {
             aria-invalid={Boolean(errorFor('date'))}
             aria-describedby="shoot-date-msg"
             onChange={(e) => onChange({ date: e.target.value })}
-            onBlur={touch('date')}
+            onBlur={handleBlur('date')}
           />
         </Field>
 
@@ -70,7 +100,7 @@ export function ShootDetailsForm({ shoot, onChange }: ShootDetailsFormProps) {
             aria-invalid={Boolean(errorFor('generalCallTime'))}
             aria-describedby="general-call-msg"
             onChange={(e) => onChange({ generalCallTime: e.target.value })}
-            onBlur={touch('generalCallTime')}
+            onBlur={handleBlur('generalCallTime')}
           />
         </Field>
 
@@ -92,7 +122,7 @@ export function ShootDetailsForm({ shoot, onChange }: ShootDetailsFormProps) {
             aria-invalid={Boolean(errorFor('location'))}
             aria-describedby="location-msg"
             onChange={(e) => onChange({ location: e.target.value })}
-            onBlur={touch('location')}
+            onBlur={handleBlur('location')}
           />
         </Field>
       </div>
